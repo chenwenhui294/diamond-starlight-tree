@@ -322,6 +322,8 @@ $('fireworkBtn').addEventListener('click', () => {
 let audioCtx = null, analyser = null, audioEl = null, liveStream = null, liveSource = null;
 let audioMode = 'off'; // 'off' | 'box' | 'file' | 'mic' | 'tab'
 let boxTimer = null;
+const BGM_URL = './assets/bgm.mp3'; // 默认背景音乐（恶作剧之吻 钢琴版）
+let bgmAutostartTried = false;
 
 const BOX_NOTES = [
   [523.25, 261.63], [659.25, 0], [783.99, 329.63], [659.25, 0],
@@ -344,12 +346,31 @@ function stopAllAudio() {
   if (liveStream) { liveStream.getTracks().forEach((t) => t.stop()); liveStream = null; }
   audioMode = 'off';
   simEnergy.bass = simEnergy.mid = simEnergy.treble = 0;
-  $('musicBtn').textContent = '♪ 八音盒律动：关';
+  $('musicBtn').textContent = '♪ 星钻乐章：关';
   $('musicBtn').classList.remove('active');
   $('liveListenBtn').textContent = '🎙 联动网易云/外放：关';
   $('liveListenBtn').classList.remove('active');
   $('tabAudioBtn').textContent = '🖥 捕获网页音频（耳机）';
   $('tabAudioBtn').classList.remove('active');
+}
+
+// 默认曲目：assets/bgm.mp3。首次用户手势后自动播放（浏览器禁止有声自动播放）
+async function startBgm() {
+  if (!audioEl || audioEl.dataset.kind !== 'bgm') {
+    if (audioEl) { try { audioEl.pause(); } catch {} }
+    audioEl = new Audio(BGM_URL);
+    audioEl.dataset.kind = 'bgm';
+    audioEl.loop = true;
+    audioEl.preload = 'auto';
+    const src = audioCtx.createMediaElementSource(audioEl);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.72;
+    src.connect(analyser);
+    analyser.connect(audioCtx.destination);
+  }
+  await audioEl.play();
+  audioMode = 'file';
 }
 
 function strikeTone(freq, vol, dur, type = 'sine') {
@@ -376,13 +397,12 @@ $('musicBtn').addEventListener('click', async () => {
   if (audioMode === 'box' || audioMode === 'file') { stopAllAudio(); return; }
   await ensureAudioCtx();
   stopAllAudio();
-  if (audioEl) {
-    audioMode = 'file';
-    await audioEl.play();
-    $('musicBtn').textContent = '♪ 本地音乐律动：开';
+  try {
+    await startBgm();
+    $('musicBtn').textContent = '♪ 恶作剧之吻：开';
     $('musicBtn').classList.add('active');
-    showToast('外围银河海浪正随本地音乐律动 ♪');
-  } else {
+    showToast('正在播放《恶作剧之吻》钢琴版 ♪');
+  } catch {
     audioMode = 'box';
     playBoxNote();
     boxTimer = setInterval(playBoxNote, 560);
@@ -391,6 +411,22 @@ $('musicBtn').addEventListener('click', async () => {
     showToast('八音盒已开启，看外围银河轻轻律动 ♪');
   }
 });
+
+// 首次任意手势（避开音频按钮）自动起播默认曲目
+function autoStartBgmOnce(ev) {
+  if (ev.target && ev.target.closest && ev.target.closest('#musicBtn, .file-btn, #liveListenBtn, #tabAudioBtn')) return;
+  document.removeEventListener('pointerdown', autoStartBgmOnce, true);
+  bgmAutostartTried = true;
+  if (audioMode !== 'off') return;
+  ensureAudioCtx()
+    .then(() => startBgm())
+    .then(() => {
+      $('musicBtn').textContent = '♪ 恶作剧之吻：开';
+      $('musicBtn').classList.add('active');
+    })
+    .catch(() => {});
+}
+document.addEventListener('pointerdown', autoStartBgmOnce, true);
 
 // 联动网易云 / QQ音乐等任意正在外放的播放器（高保真关闭降噪收音）
 $('liveListenBtn').addEventListener('click', async () => {
